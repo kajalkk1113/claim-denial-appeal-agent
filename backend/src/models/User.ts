@@ -5,6 +5,8 @@ export interface IUser extends Document {
   email: string;
   password: string;
   role: 'user' | 'admin';
+  isActive: boolean;
+  tokenVersion: number;
   createdAt: Date;
 }
 
@@ -21,6 +23,8 @@ const UserSchema = new Schema<IUser>(
     },
     password: { type: String, required: true, select: false },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    isActive: { type: Boolean, default: true },
+    tokenVersion: { type: Number, default: 0, select: false },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

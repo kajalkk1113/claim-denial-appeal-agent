@@ -6,6 +6,17 @@ import multer from 'multer';
 
 import { connectDatabase } from './src/config/db';
 import authRoutes from './src/routes/authRoutes';
+import adminAIAnalysisRoutes from './src/routes/adminAIAnalysisRoutes';
+import adminActivityRoutes from './src/routes/adminActivityRoutes';
+import adminAppealRoutes from './src/routes/adminAppealRoutes';
+import adminAuthRoutes from './src/routes/adminAuthRoutes';
+import adminClaimRoutes from './src/routes/adminClaimRoutes';
+import adminDashboardRoutes from './src/routes/adminDashboardRoutes';
+import adminReportsRoutes from './src/routes/adminReportsRoutes';
+import adminSettingsRoutes from './src/routes/adminSettingsRoutes';
+import adminUserRoutes from './src/routes/adminUserRoutes';
+import aiAnalysisIngestionRoutes from './src/routes/aiAnalysisIngestionRoutes';
+import appealRoutes from './src/routes/appealRoutes';
 import claimRoutes from './src/routes/claimRoutes';
 import { getJwtSecret } from './src/utils/jwt';
 
@@ -28,7 +39,18 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/admin/auth', adminAuthRoutes);
+app.use('/api/admin/ai-analyses', adminAIAnalysisRoutes);
+app.use('/api/admin/activity', adminActivityRoutes);
+app.use('/api/admin/appeals', adminAppealRoutes);
+app.use('/api/admin/claims', adminClaimRoutes);
+app.use('/api/admin/dashboard', adminDashboardRoutes);
+app.use('/api/admin/reports', adminReportsRoutes);
+app.use('/api/admin/settings', adminSettingsRoutes);
+app.use('/api/admin/users', adminUserRoutes);
 app.use('/api/claims', claimRoutes);
+app.use('/api/appeals', appealRoutes);
+app.use('/api/internal/ai-analyses', aiAnalysisIngestionRoutes);
 
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   console.error(error);

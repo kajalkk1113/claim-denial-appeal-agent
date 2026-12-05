@@ -8,6 +8,16 @@ export interface IUploadedDocument {
   size: number;
 }
 
+export interface IClaimActivity {
+  _id?: mongoose.Types.ObjectId;
+  action: 'created' | 'updated' | 'status_changed';
+  fromStatus?: ClaimStatus;
+  toStatus?: ClaimStatus;
+  performedBy: mongoose.Types.ObjectId;
+  actorRole: 'user' | 'admin';
+  createdAt?: Date;
+}
+
 export interface IClaim extends Document {
   claimNumber: string;
   patientName: string;
@@ -23,7 +33,13 @@ export interface IClaim extends Document {
   denialReason: string;
   diagnosisCode: string;
   status: ClaimStatus;
+  appealDate?: Date;
+  recoveryDate?: Date;
+  recoveryAmount?: number;
+  appealCount: number;
+  analysisCount: number;
   uploadedDocument?: IUploadedDocument;
+  activityHistory: IClaimActivity[];
   createdBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -37,6 +53,21 @@ const UploadedDocumentSchema = new Schema<IUploadedDocument>(
     size: { type: Number, required: true },
   },
   { _id: false },
+);
+
+const ClaimActivitySchema = new Schema<IClaimActivity>(
+  {
+    action: {
+      type: String,
+      enum: ['created', 'updated', 'status_changed'],
+      required: true,
+    },
+    fromStatus: { type: String, enum: ['Submitted', 'Denied', 'Under Review', 'Appeal Drafted', 'Appealed', 'Approved', 'Recovered'] },
+    toStatus: { type: String, enum: ['Submitted', 'Denied', 'Under Review', 'Appeal Drafted', 'Appealed', 'Approved', 'Recovered'] },
+    performedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    actorRole: { type: String, enum: ['user', 'admin'], required: true },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
 );
 
 const ClaimSchema = new Schema<IClaim>(
@@ -88,7 +119,13 @@ const ClaimSchema = new Schema<IClaim>(
       ],
       default: 'Submitted',
     },
+    appealDate: { type: Date, default: undefined },
+    recoveryDate: { type: Date, default: undefined },
+    recoveryAmount: { type: Number, min: 0, default: undefined },
+    appealCount: { type: Number, min: 0, default: 0 },
+    analysisCount: { type: Number, min: 0, default: 0 },
     uploadedDocument: { type: UploadedDocumentSchema, default: undefined },
+    activityHistory: { type: [ClaimActivitySchema], default: [] },
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',

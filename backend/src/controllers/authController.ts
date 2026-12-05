@@ -52,7 +52,14 @@ export async function register(req: Request, res: Response): Promise<void> {
     });
     res.status(201).json({
       success: true,
-      data: { user: publicUser(user), token: signAuthToken({ userId: String(user._id), role: user.role }) },
+      data: {
+        user: publicUser(user),
+        token: signAuthToken({
+          userId: String(user._id),
+          role: user.role,
+          tokenVersion: user.tokenVersion,
+        }),
+      },
     });
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
@@ -74,8 +81,12 @@ export async function login(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const user = await User.findOne({ email }).select('+password');
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    const user = await User.findOne({ email }).select('+password +tokenVersion');
+    if (
+      !user ||
+      !(await bcrypt.compare(password, user.password)) ||
+      !user.isActive
+    ) {
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
@@ -83,7 +94,11 @@ export async function login(req: Request, res: Response): Promise<void> {
       success: true,
       data: {
         user: publicUser(user),
-        token: signAuthToken({ userId: String(user._id), role: user.role }),
+        token: signAuthToken({
+          userId: String(user._id),
+          role: user.role,
+          tokenVersion: user.tokenVersion,
+        }),
       },
     });
   } catch (error) {

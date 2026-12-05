@@ -1,0 +1,74 @@
+import type { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
+import User from '../models/User';
+import { signAuthToken } from '../utils/jwt';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BCRYPT_MAX_BYTES = 72;
+
+function publicAdmin(user: { _id: unknown; name: string; email: string }) {
+  return {
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    role: 'admin' as const,
+  };
+}
+
+export async function adminLogin(req: Request, res: Response): Promise<void> {
+  const body = typeof req.body === 'object' && req.body !== null ? req.body : {};
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+
+  if (
+    !EMAIL_PATTERN.test(email) ||
+    email.length > 254 ||
+    !password ||
+    Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_BYTES
+  ) {
+    res.status(400).json({ success: false, error: 'Enter a valid email address and password.' });
+    return;
+  }
+
+  try {
+    const user = await User.findOne({ email, role: 'admin', isActive: { $ne: false } })
+      .select('+password +tokenVersion');
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: {
+        user: publicAdmin(user),
+        token: signAuthToken({
+          userId: String(user._id),
+          role: 'admin',
+          tokenVersion: user.tokenVersion ?? 0,
+        }),
+      },
+    });
+  } catch (error) {
+    console.error('Admin login failed:', error);
+    res.status(500).json({ success: false, error: 'Unable to sign in.' });
+  }
+}
+
+export async function adminLogout(req: Request, res: Response): Promise<void> {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.auth!.userId,
+      { $inc: { tokenVersion: 1 } },
+      { new: true },
+    ).select('_id');
+    if (!user) {
+      res.status(401).json({ success: false, error: 'Account no longer exists.' });
+      return;
+    }
+    res.json({ success: true, data: { message: 'Admin session revoked.' } });
+  } catch (error) {
+    console.error('Admin logout failed:', error);
+    res.status(500).json({ success: false, error: 'Unable to revoke the admin session.' });
+  }
+}

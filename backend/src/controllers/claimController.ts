@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { access } from 'node:fs/promises';
 import type { Request, Response } from 'express';
 import mongoose from 'mongoose';
+import AppealLetter from '../models/AppealLetter';
 import Claim from '../models/Claims';
 import {
   getClaimDocumentPath,
@@ -159,6 +160,12 @@ export async function createClaim(req: Request, res: Response): Promise<void> {
       ...validated.data,
       uploadedDocument,
       createdBy: userId(req),
+      activityHistory: [{
+        action: 'created',
+        toStatus: validated.data.status,
+        performedBy: new mongoose.Types.ObjectId(userId(req)),
+        actorRole: req.auth!.role,
+      }],
     });
     res.status(201).json({ success: true, data: claim });
   } catch (error) {
@@ -214,9 +221,17 @@ export async function updateClaim(req: Request, res: Response): Promise<void> {
     }
     if (req.file) newDocument = await persistClaimDocument(req.file);
     const previousDocumentName = claim.uploadedDocument?.storedName;
+    const previousStatus = claim.status;
 
     Object.assign(claim, validated.data);
     if (newDocument) claim.uploadedDocument = newDocument;
+    claim.activityHistory.push({
+      action: previousStatus === claim.status ? 'updated' : 'status_changed',
+      ...(previousStatus !== claim.status ? { fromStatus: previousStatus } : {}),
+      toStatus: claim.status,
+      performedBy: new mongoose.Types.ObjectId(userId(req)),
+      actorRole: req.auth!.role,
+    });
     await claim.save();
 
     const savedDocument = newDocument;
@@ -251,9 +266,32 @@ export async function deleteClaim(req: Request, res: Response): Promise<void> {
     return;
   }
   try {
-    const claim = await Claim.findOneAndDelete({ _id: req.params.id, createdBy: userId(req) });
-    if (!claim) {
+    const ownedClaim = await Claim.findOne({ _id: req.params.id, createdBy: userId(req) }).select('appealCount analysisCount');
+    if (!ownedClaim) {
       res.status(404).json({ success: false, error: 'Claim not found.' });
+      return;
+    }
+    if (ownedClaim.appealCount > 0 || ownedClaim.analysisCount > 0) {
+      res.status(409).json({
+        success: false,
+        error: 'This claim has appeal or AI analysis records and cannot be deleted. Keep it to preserve its history.',
+      });
+      return;
+    }
+    const claim = await Claim.findOneAndDelete({
+      _id: req.params.id,
+      createdBy: userId(req),
+      appealCount: { $in: [0, null] },
+      analysisCount: { $in: [0, null] },
+    });
+    if (!claim) {
+      const stillExists = await Claim.exists({ _id: req.params.id, createdBy: userId(req) });
+      res.status(stillExists ? 409 : 404).json({
+        success: false,
+        error: stillExists
+          ? 'An appeal or AI analysis was recorded while this claim was being deleted. Keep the claim to preserve its history.'
+          : 'Claim not found.',
+      });
       return;
     }
     try {
