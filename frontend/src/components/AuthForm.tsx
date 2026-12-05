@@ -22,7 +22,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!loading && user) router.replace('/dashboard');
+    if (!loading && user) router.replace(user.role === 'admin' ? '/admin/dashboard' : '/dashboard');
   }, [loading, user, router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -43,10 +43,11 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
 
     setSubmitting(true);
     try {
-      if (isRegister) await register(name.trim(), email.trim(), password);
-      else await login(email.trim(), password);
+      const authenticatedUser = isRegister
+        ? await register(name.trim(), email.trim(), password)
+        : await login(email.trim(), password);
       showToast(isRegister ? 'Your account is ready.' : 'Welcome back.');
-      router.replace('/dashboard');
+      router.replace(authenticatedUser.role === 'admin' ? '/admin/dashboard' : '/dashboard');
     } catch (requestError) {
       setError(getApiError(requestError, 'Unable to authenticate. Please try again.'));
     } finally {
@@ -80,6 +81,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         </form>
 
         <div className="auth-switch">{isRegister ? 'Already have an account?' : 'New to ClaimFlow AI?'} <Link href={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></div>
+        {!isRegister && <div className="auth-switch">Administrator? <Link href="/admin/login">Admin sign in</Link></div>}
         <div className="auth-security"><LockKeyhole size={14} /> Your account is protected with encrypted authentication.</div>
       </section>
       <footer className="auth-footer"><span>ClaimFlow AI</span><span>Privacy · Security · Support</span></footer>

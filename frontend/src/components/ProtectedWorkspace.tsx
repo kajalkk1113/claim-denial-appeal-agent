@@ -35,6 +35,8 @@ function routeTitle(pathname: string): string {
   if (pathname.startsWith('/claims/new')) return 'New claim';
   if (pathname.includes('/edit')) return 'Edit claim';
   if (pathname.startsWith('/claims/')) return 'Claim details';
+  if (pathname === '/appeals/new') return 'New appeal';
+  if (pathname.startsWith('/appeals/')) return 'Appeal details';
   return navigation.find((item) => item.href === pathname)?.label ?? 'Workspace';
 }
 
@@ -78,7 +80,9 @@ export default function ProtectedWorkspace({ children }: { children: ReactNode }
         <div className="nav-section-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
           {navigation.map(({ label, href, icon: Icon }) => {
-            const active = pathname === href || (href === '/claims' && pathname.startsWith('/claims/'));
+            const active = pathname === href ||
+              (href === '/claims' && pathname.startsWith('/claims/')) ||
+              (href === '/appeals' && pathname.startsWith('/appeals/'));
             return (
               <Link key={href} href={href} onClick={() => setSidebarOpen(false)} className={`side-nav-link ${active ? 'active' : ''}`}>
                 <Icon size={18} strokeWidth={1.8} />

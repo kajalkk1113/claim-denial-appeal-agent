@@ -24,6 +24,7 @@ api.interceptors.response.use(
       typeof window !== 'undefined' &&
       axios.isAxiosError(error) &&
       error.response?.status === 401 &&
+      !/(?:admin\/)?auth\/(?:login|register)(?:[?#]|$)/.test(error.config?.url ?? '') &&
       window.localStorage.getItem(TOKEN_STORAGE_KEY)
     ) {
       window.dispatchEvent(new Event('claim-appeal:unauthorized'));
@@ -49,6 +50,9 @@ export interface ClaimRecord {
   policyNumber?: string;
   serviceDate: string;
   submissionDate: string;
+  appealDate?: string | null;
+  recoveryDate?: string | null;
+  recoveryAmount?: number | null;
   claimAmount: number;
   deniedAmount: number;
   denialCode: string;
@@ -63,6 +67,123 @@ export interface ClaimRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface AdminClaimActivity {
+  id: string;
+  action: 'created' | 'updated' | 'status_changed';
+  fromStatus?: ClaimStatus;
+  toStatus?: ClaimStatus;
+  actorRole: 'user' | 'admin';
+  actorName: string;
+  createdAt?: string;
+}
+
+export interface AdminClaimRecord extends ClaimRecord {
+  createdBy: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
+  activityHistory: AdminClaimActivity[];
+}
+
+export type AdminClaimListItem = Omit<AdminClaimRecord, 'activityHistory'>;
+
+export type AppealStatus = 'Draft' | 'Pending Review' | 'Submitted' | 'Approved' | 'Rejected';
+
+export const APPEAL_STATUSES: AppealStatus[] = [
+  'Draft',
+  'Pending Review',
+  'Submitted',
+  'Approved',
+  'Rejected',
+];
+
+export interface AppealClaimReference {
+  id: string;
+  claimNumber: string;
+  patientName: string;
+  patientId: string;
+  insuranceProvider: string;
+  denialCode: string;
+  status: ClaimStatus;
+}
+
+export interface AdminAppealClaim extends AppealClaimReference {
+  providerName: string;
+  denialReason: string;
+  claimAmount: number;
+  deniedAmount: number;
+}
+
+export interface AppealReviewEvent {
+  id: string;
+  action: 'created' | 'edited' | 'submitted' | 'approved' | 'changes_requested' | 'rejected' | 'marked_submitted';
+  actorRole: 'user' | 'admin';
+  actorName: string;
+  note?: string;
+  createdAt?: string;
+}
+
+export interface UserAppealRecord {
+  _id: string;
+  title: string;
+  content: string;
+  status: AppealStatus;
+  reviewerNote?: string;
+  claim: AppealClaimReference | null;
+  createdAt: string;
+  updatedAt: string;
+  reviewHistory: AppealReviewEvent[];
+}
+
+export type UserAppealListItem = Omit<UserAppealRecord, 'content' | 'reviewHistory'>;
+
+export interface AdminAppealRecord extends UserAppealRecord {
+  claim: AdminAppealClaim | null;
+  owner: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
+}
+
+export type AdminAppealListItem = Omit<AdminAppealRecord, 'content' | 'reviewHistory' | 'claim'> & {
+  claim: AppealClaimReference | null;
+};
+
+export type AIAnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type AIHumanReviewStatus = 'not_ready' | 'required' | 'reviewed';
+
+export interface AdminAIAnalysisClaim extends AppealClaimReference {
+  providerName: string;
+  denialReason: string;
+}
+
+export interface AdminAIAnalysisRecord {
+  _id: string;
+  sourceId: string;
+  provider: 'Gemini';
+  model: string;
+  status: AIAnalysisStatus;
+  denialCode?: string;
+  denialExplanation?: string;
+  recommendations: string[];
+  missingDocuments: string[];
+  humanReviewStatus: AIHumanReviewStatus;
+  humanReviewedBy: { id: string; name: string } | null;
+  humanReviewedAt?: string;
+  reviewNote?: string;
+  claim: AdminAIAnalysisClaim | null;
+  owner: { id: string; name: string; email: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AdminAIAnalysisListItem = Omit<
+  AdminAIAnalysisRecord,
+  'humanReviewedBy' | 'reviewNote' | 'owner' | 'claim'
+> & { claim: AppealClaimReference | null };
 
 export type ClaimStatus =
   | 'Submitted'
@@ -97,6 +218,157 @@ export interface AuthUser {
   name: string;
   email: string;
   role: 'user' | 'admin';
+}
+
+export interface AdminDashboardOverview {
+  summary: {
+    registeredUsers: number;
+    totalClaims: number;
+    pendingClaims: number;
+    approvedClaims: number;
+    rejectedClaims: number;
+    recoveredClaims: number;
+    appealsGenerated: number | null;
+    totalRecoveryAmount: number | null;
+  };
+  monthlyClaims: Array<{
+    key: string;
+    label: string;
+    total: number;
+    approved: number;
+    rejected: number;
+  }>;
+  recentUsers: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: 'user';
+    isActive: boolean;
+    createdAt: string;
+  }>;
+  recentClaims: Array<{
+    id: string;
+    claimNumber: string;
+    insuranceProvider: string;
+    status: ClaimStatus;
+    updatedAt: string;
+  }>;
+  pendingAppeals: Array<{
+    id: string;
+    title: string;
+    claimNumber: string | null;
+    insuranceProvider: string | null;
+    status: AppealStatus;
+    updatedAt: string;
+  }>;
+}
+
+export interface AdminReportsOverview {
+  generatedAt: string;
+  claims: {
+    total: number;
+    pending: number;
+    approved: number;
+    denied: number;
+    recovered: number;
+    totalClaimAmount: number;
+    totalDeniedAmount: number;
+    recoveryAmount: number | null;
+    recoveryAmountRecords: number;
+  };
+  monthlyClaims: Array<{
+    key: string;
+    label: string;
+    total: number;
+    approved: number;
+    denied: number;
+  }>;
+  monthlyRecovery: {
+    rows: Array<{
+      key: string;
+      label: string;
+      recoveredClaims: number;
+      recoveryAmountRecords: number;
+      recoveryAmount: number;
+    }>;
+    missingRecoveryDate: number;
+  };
+  appeals: {
+    total: number;
+    counts: Partial<Record<AppealStatus, number>>;
+    pendingReview: number;
+    adminReviewDecisions: number;
+    adminReviewApprovalRate: number | null;
+    payerOutcomesRecorded: number;
+    payerApprovalRate: number | null;
+  };
+  providers: Array<{
+    insuranceProvider: string;
+    claims: number;
+    approved: number;
+    denied: number;
+    recovered: number;
+    claimAmount: number;
+    deniedAmount: number;
+    recoveryAmount: number | null;
+    recoveryAmountRecords: number;
+  }>;
+  userActivity: Array<{
+    id: string;
+    name: string;
+    email: string;
+    registeredAt: string;
+    claimCount: number;
+    appealCount: number;
+    lastActivityAt: string | null;
+  }>;
+  userActivityScope: string;
+}
+
+export interface AdminNotificationItem {
+  id: string;
+  type: 'user_registration' | 'claim_submission' | 'appeal_update';
+  title: string;
+  description: string;
+  href: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface AdminActivityLogEntry {
+  id: string;
+  actorName: string;
+  action: string;
+  entityType: 'user' | 'claim' | 'appeal' | 'ai_analysis';
+  entityId: string;
+  entityLabel: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface AdminActivityPagination {
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
+}
+
+export interface AdminSettingsData {
+  profile: {
+    id: string;
+    name: string;
+    email: string;
+    role: 'admin';
+    createdAt: string;
+  };
+  system: {
+    applicationName: string;
+    environment: 'Production' | 'Development';
+    apiStatus: string;
+    databaseStatus: string;
+    aiAnalysisIngestionConfigured: boolean;
+    passwordPolicy: string;
+  };
 }
 
 export interface ClaimInput {
