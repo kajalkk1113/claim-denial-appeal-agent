@@ -6,7 +6,9 @@
     "dev": "ts-node-dev --respawn --transpile-only server.ts",
     "build": "tsc",
     "admin:provision": "npm run build && node dist/src/scripts/provisionSuperAdmin.js",
+    "admin:diagnose": "npm run build && node dist/src/scripts/diagnoseAdminAuth.js",
     "admin:promote": "npm run build && node dist/src/scripts/promoteAdmin.js",
+    "admin:reset-password": "npm run build && node dist/src/scripts/resetAdminPassword.js",
     "start": "node dist/server.js"
   },
   "dependencies": {

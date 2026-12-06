@@ -62,6 +62,16 @@ Uploaded claim PDFs are stored in `backend/uploads/claims` with generated filena
    The command stores a bcrypt hash, does not overwrite an existing account, and does not print the password. An initial password may be shorter than the normal policy, but the account is marked to require a password change after its first login. Login accepts a non-empty password up to 72 UTF-8 bytes; newly created, reset, and changed passwords must be at least 8 characters and no more than 72 UTF-8 bytes. Keep these provisioning variables private and remove `INITIAL_ADMIN_PASSWORD` from the environment after provisioning.
 2. Sign in at [http://localhost:3000/admin/login](http://localhost:3000/admin/login). Admin pages and APIs verify the current account role and active status from MongoDB. The initial Super Admin must change the provisioned password before using the dashboard; other admin APIs remain blocked until that change succeeds. Admin logout revokes that account's existing JWT sessions.
 
+For production authentication diagnostics or account recovery, run these commands from the backend service shell so they use that service's `MONGO_URI`:
+
+```bash
+npm run admin:diagnose
+npm run admin:promote
+npm run admin:reset-password
+```
+
+The diagnostic prompts for the login email and, only for an active Admin, the current password without echoing it. It reports account, role, status, email-normalization, and bcrypt-comparison results without printing the email or password. If the role is not Admin, promotion requires an existing account and explicit confirmation; it does not activate the account or create a Super Admin. If the password comparison fails, reset requires an existing active Admin, prompts for the new password without echoing it, hashes it with bcrypt, revokes prior tokens, and requires a password change at next login. Reactivate an inactive account through the authorized Admin Management page. If no account is found, verify the Render service's database configuration before creating anything. Do not run these commands in a local shell to diagnose Render unless that shell is deliberately configured to use the same production `MONGO_URI`.
+
 User Management includes active/inactive and role filters, name/email search, user details, and claim counts. For data retention, accounts that own claims cannot be deleted; deactivate them instead. Admin accounts are listed but cannot be modified or deleted from this section.
 
 Admin Management is available only to the Super Admin. It supports creating, viewing, editing, activating/deactivating, and resetting Admin accounts. Password resets force the affected Admin to choose a new password at the next login. “Remove Admin Access” demotes the account to a regular User and preserves its records. The API prevents removing or deactivating the last active Super Admin.
