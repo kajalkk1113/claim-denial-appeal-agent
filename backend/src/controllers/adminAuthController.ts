@@ -7,15 +7,28 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ADMIN_LOGIN_PASSWORD_MIN_LENGTH = 1;
 const BCRYPT_MAX_BYTES = 72;
 
-type AdminLoginRejectionReason =
+type AdminLoginReason =
   | 'account_not_found'
   | 'role_not_admin'
   | 'account_inactive'
   | 'password_mismatch'
-  | 'account_changed_during_login';
+  | 'account_changed_during_login'
+  | 'authenticated';
 
-function logAdminLoginRejection(reason: AdminLoginRejectionReason): void {
-  console.warn('[admin-auth] Login rejected', { reason });
+type AdminLoginDiagnostics = {
+  accountFound: boolean;
+  accountActive: boolean | null;
+  activeFlagExplicitlyTrue: boolean | null;
+  roleIsAdmin: boolean | null;
+  passwordComparisonSucceeded: boolean | null;
+};
+
+function logAdminLoginDiagnostics(
+  reason: AdminLoginReason,
+  diagnostics: AdminLoginDiagnostics,
+): void {
+  const log = reason === 'authenticated' ? console.info : console.warn;
+  log('[admin-auth] Login diagnostics', { reason, ...diagnostics });
 }
 
 function publicAdmin(user: {
@@ -53,24 +66,33 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
   try {
     const user = await User.findOne({ email })
       .collation({ locale: 'en', strength: 2 })
-      .select('+password +tokenVersion');
+      .select('+password +tokenVersion')
+      .lean();
+    const diagnostics: AdminLoginDiagnostics = {
+      accountFound: Boolean(user),
+      accountActive: user ? user.isActive !== false : null,
+      activeFlagExplicitlyTrue: user ? user.isActive === true : null,
+      roleIsAdmin: user ? user.role === 'admin' : null,
+      passwordComparisonSucceeded: null,
+    };
     if (!user) {
-      logAdminLoginRejection('account_not_found');
+      logAdminLoginDiagnostics('account_not_found', diagnostics);
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
     if (user.role !== 'admin') {
-      logAdminLoginRejection('role_not_admin');
+      logAdminLoginDiagnostics('role_not_admin', diagnostics);
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
     if (user.isActive === false) {
-      logAdminLoginRejection('account_inactive');
+      logAdminLoginDiagnostics('account_inactive', diagnostics);
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
-    if (!(await bcrypt.compare(password, user.password))) {
-      logAdminLoginRejection('password_mismatch');
+    diagnostics.passwordComparisonSucceeded = await bcrypt.compare(password, user.password);
+    if (!diagnostics.passwordComparisonSucceeded) {
+      logAdminLoginDiagnostics('password_mismatch', diagnostics);
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
@@ -80,11 +102,12 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
       { $set: { lastLoginAt: new Date() } },
     );
     if (loginUpdate.matchedCount !== 1) {
-      logAdminLoginRejection('account_changed_during_login');
+      logAdminLoginDiagnostics('account_changed_during_login', diagnostics);
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
 
+    logAdminLoginDiagnostics('authenticated', diagnostics);
     res.json({
       success: true,
       data: {
