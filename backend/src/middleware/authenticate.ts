@@ -6,7 +6,12 @@ import { verifyAuthToken } from '../utils/jwt';
 declare global {
   namespace Express {
     interface Request {
-      auth?: { userId: string; role: 'user' | 'admin' };
+      auth?: {
+        userId: string;
+        role: 'user' | 'admin';
+        isSuperAdmin: boolean;
+        mustChangePassword: boolean;
+      };
     }
   }
 }
@@ -33,7 +38,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
 
   try {
     const user = await User.findById(payload.userId)
-      .select('role isActive +tokenVersion')
+      .select('role isActive isSuperAdmin mustChangePassword +tokenVersion')
       .lean();
     if (
       !user ||
@@ -44,16 +49,48 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    req.auth = { userId: String(user._id), role: user.role };
+    req.auth = {
+      userId: String(user._id),
+      role: user.role,
+      isSuperAdmin: user.isSuperAdmin === true,
+      mustChangePassword: user.mustChangePassword === true,
+    };
     next();
   } catch (error) {
     next(error);
   }
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+function verifyAdminRole(req: Request, res: Response): boolean {
   if (req.auth?.role !== 'admin') {
     res.status(403).json({ success: false, error: 'Administrator access required.' });
+    return false;
+  }
+  return true;
+}
+
+export function requireAdminRole(req: Request, res: Response, next: NextFunction): void {
+  if (!verifyAdminRole(req, res)) return;
+  next();
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!verifyAdminRole(req, res)) return;
+  if (req.auth?.mustChangePassword) {
+    res.status(403).json({
+      success: false,
+      error: 'Change your password before using administrator features.',
+      code: 'PASSWORD_CHANGE_REQUIRED',
+    });
+    return;
+  }
+  next();
+}
+
+export function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!verifyAdminRole(req, res)) return;
+  if (req.auth?.isSuperAdmin !== true) {
+    res.status(403).json({ success: false, error: 'Super Admin access required.' });
     return;
   }
   next();

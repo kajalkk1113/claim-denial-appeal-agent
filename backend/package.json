@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only server.ts",
     "build": "tsc",
+    "admin:provision": "npm run build && node dist/src/scripts/provisionSuperAdmin.js",
     "admin:promote": "npm run build && node dist/src/scripts/promoteAdmin.js",
     "start": "node dist/server.js"
   },

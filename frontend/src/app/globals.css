@@ -1043,6 +1043,31 @@ button { color: inherit; }
 }
 
 .admin-users-page { display: flex; flex-direction: column; gap: 18px; }
+.admin-management-page { gap: 18px; }
+.admin-management-heading-actions { display: flex; align-items: center; gap: 9px; }
+.admin-management-add-button, .admin-management-submit { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 6px; padding: 0 11px; border: 1px solid #13847e; border-radius: 7px; color: #fff; background: #13847e; font-size: 9px; font-weight: 650; cursor: pointer; }
+.admin-management-add-button:hover:not(:disabled), .admin-management-submit:hover:not(:disabled) { border-color: #0c726e; background: #0c726e; }
+.admin-management-add-button:disabled, .admin-management-submit:disabled { opacity: .55; cursor: not-allowed; }
+.admin-management-table { min-width: 1120px; }
+.admin-management-table .admin-user-identity { min-width: 145px; }
+.admin-management-table .admin-user-identity > span:last-child { align-items: flex-start; }
+.admin-management-super-label { padding: 2px 5px; border-radius: 8px; color: #8b6a36 !important; background: #fff8e9; font-size: 7px !important; }
+.admin-management-form { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 18px; }
+.admin-management-form > label { display: flex; flex-direction: column; gap: 6px; }
+.admin-management-form > label > span { color: #627387; font-size: 9px; font-weight: 650; }
+.admin-management-form input { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #e1e7ec; border-radius: 7px; outline: 0; color: #42566b; background: #fff; font: inherit; font-size: 9px; }
+.admin-management-form input:focus { border-color: #80bdb8; box-shadow: 0 0 0 3px rgb(34 151 144 / 10%); }
+.admin-management-form input:read-only { color: #738295; background: #f7f9fa; }
+.admin-management-form-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; padding-top: 12px; border-top: 1px solid #eff2f4; }
+.admin-management-modal { width: min(100%, 440px); overflow: hidden; border: 1px solid #e3e9ee; border-radius: 13px; background: #fff; box-shadow: 0 22px 65px rgb(15 33 49 / 20%); }
+.admin-management-modal > header { display: flex; align-items: center; justify-content: space-between; padding: 15px 17px; border-bottom: 1px solid #edf1f4; }
+.admin-management-modal > header > div { display: flex; align-items: center; gap: 9px; }
+.admin-management-modal > header > div > span:last-child { display: flex; flex-direction: column; gap: 3px; }
+.admin-management-modal > header strong { color: #31465b; font-size: 11px; }
+.admin-management-modal > header small { color: #94a0ad; font-size: 8px; }
+.admin-management-modal > header > button { display: grid; width: 29px; height: 29px; place-items: center; border: 0; border-radius: 6px; color: #8a96a4; background: transparent; cursor: pointer; }
+.admin-management-modal > header > button:hover { color: #344a5f; background: #f3f6f7; }
+.admin-management-modal > header > button:disabled { opacity: .5; cursor: not-allowed; }
 .admin-users-count { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid #e1ecea; border-radius: 20px; color: #43827d; background: #f5faf9; font-size: 9px; font-weight: 650; white-space: nowrap; }
 .admin-users-count svg { color: #138b85; }
 .admin-users-panel { overflow: hidden; }
@@ -1142,6 +1167,7 @@ button { color: inherit; }
 }
 @media (max-width: 650px) {
   .admin-users-page { gap: 14px; }
+  .admin-management-heading-actions { align-items: flex-end; flex-direction: column-reverse; }
   .admin-users-filters { display: grid; grid-template-columns: 1fr 1fr; }
   .admin-search-field { width: auto; grid-column: 1 / -1; }
   .admin-select-filter select { width: 100%; max-width: none; }
@@ -1153,6 +1179,7 @@ button { color: inherit; }
   .admin-users-footer > div > span { min-width: auto; }
 }
 @media (max-width: 390px) {
+  .admin-management-heading-actions { align-items: stretch; }
   .admin-users-count { padding: 7px 8px; font-size: 8px; }
   .admin-user-detail-grid { gap: 7px; margin-right: 12px; margin-left: 12px; }
   .admin-modal-user { margin-right: 12px; margin-left: 12px; padding: 10px; }

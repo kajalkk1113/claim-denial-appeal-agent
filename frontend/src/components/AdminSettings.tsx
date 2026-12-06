@@ -15,9 +15,10 @@ import {
 import { api, getApiError, type AdminSettingsData } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/lib/toast';
+import AdminFirstLoginPasswordChange from './AdminFirstLoginPasswordChange';
 
 export default function AdminSettings() {
-  const { updateUser, replaceToken } = useAuth();
+  const { user, updateUser, replaceToken } = useAuth();
   const { showToast } = useToast();
   const [settings, setSettings] = useState<AdminSettingsData | null>(null);
   const [name, setName] = useState('');
@@ -33,6 +34,7 @@ export default function AdminSettings() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    if (user?.mustChangePassword) return;
     let active = true;
     api.get<{ data: AdminSettingsData }>('/admin/settings')
       .then(({ data }) => {
@@ -52,7 +54,7 @@ export default function AdminSettings() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [refreshKey, showToast]);
+  }, [refreshKey, showToast, user?.mustChangePassword]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,7 +66,7 @@ export default function AdminSettings() {
         currentPassword: profilePassword,
       });
       setSettings((current) => current ? { ...current, profile: data.data.profile } : current);
-      updateUser(data.data.profile);
+      updateUser({ ...user, ...data.data.profile });
       setName(data.data.profile.name);
       setEmail(data.data.profile.email);
       setProfilePassword('');
@@ -110,6 +112,8 @@ export default function AdminSettings() {
     setLoading(true);
     setRefreshKey((key) => key + 1);
   }
+
+  if (user?.mustChangePassword) return <AdminFirstLoginPasswordChange />;
 
   if (loadError && !settings) {
     return (

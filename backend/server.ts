@@ -10,6 +10,7 @@ import adminAIAnalysisRoutes from './src/routes/adminAIAnalysisRoutes';
 import adminActivityRoutes from './src/routes/adminActivityRoutes';
 import adminAppealRoutes from './src/routes/adminAppealRoutes';
 import adminAuthRoutes from './src/routes/adminAuthRoutes';
+import adminManagementRoutes from './src/routes/adminManagementRoutes';
 import adminClaimRoutes from './src/routes/adminClaimRoutes';
 import adminDashboardRoutes from './src/routes/adminDashboardRoutes';
 import adminReportsRoutes from './src/routes/adminReportsRoutes';
@@ -40,6 +41,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin/auth', adminAuthRoutes);
+app.use('/api/admin/admins', adminManagementRoutes);
 app.use('/api/admin/ai-analyses', adminAIAnalysisRoutes);
 app.use('/api/admin/activity', adminActivityRoutes);
 app.use('/api/admin/appeals', adminAppealRoutes);

@@ -4,13 +4,13 @@ import {
   getAdminSettings,
   updateAdminProfile,
 } from '../controllers/adminSettingsController';
-import { authenticate, requireAdmin } from '../middleware/authenticate';
+import { authenticate, requireAdmin, requireAdminRole } from '../middleware/authenticate';
 
 const router = Router();
 
-router.use(authenticate, requireAdmin);
-router.get('/', getAdminSettings);
-router.patch('/profile', updateAdminProfile);
-router.patch('/password', changeAdminPassword);
+router.use(authenticate);
+router.get('/', requireAdmin, getAdminSettings);
+router.patch('/profile', requireAdmin, updateAdminProfile);
+router.patch('/password', requireAdminRole, changeAdminPassword);
 
 export default router;

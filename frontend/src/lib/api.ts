@@ -218,6 +218,19 @@ export interface AuthUser {
   name: string;
   email: string;
   role: 'user' | 'admin';
+  isSuperAdmin?: boolean;
+  mustChangePassword?: boolean;
+}
+
+export interface AdminAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: 'admin';
+  isSuperAdmin: boolean;
+  isActive: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
 }
 
 export interface AdminDashboardOverview {
@@ -360,6 +373,8 @@ export interface AdminSettingsData {
     email: string;
     role: 'admin';
     createdAt: string;
+    isSuperAdmin: boolean;
+    mustChangePassword: boolean;
   };
   system: {
     applicationName: string;

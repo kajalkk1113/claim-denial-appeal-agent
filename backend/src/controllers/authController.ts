@@ -7,13 +7,24 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_MIN_LENGTH = 8;
 const BCRYPT_MAX_BYTES = 72;
 
-function publicUser(user: { _id: unknown; name: string; email: string; role: string }) {
-  return {
+function publicUser(user: {
+  _id: unknown;
+  name: string;
+  email: string;
+  role: string;
+  isSuperAdmin?: boolean;
+  mustChangePassword?: boolean;
+}) {
+  const result = {
     id: String(user._id),
     name: user.name,
     email: user.email,
     role: user.role,
+    mustChangePassword: user.mustChangePassword === true,
   };
+  return user.role === 'admin'
+    ? { ...result, isSuperAdmin: user.isSuperAdmin === true }
+    : result;
 }
 
 export async function register(req: Request, res: Response): Promise<void> {
@@ -39,7 +50,7 @@ export async function register(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const existing = await User.exists({ email });
+    const existing = await User.exists({ email }).collation({ locale: 'en', strength: 2 });
     if (existing) {
       res.status(409).json({ success: false, error: 'An account with this email already exists.' });
       return;
@@ -81,7 +92,9 @@ export async function login(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const user = await User.findOne({ email }).select('+password +tokenVersion');
+    const user = await User.findOne({ email })
+      .collation({ locale: 'en', strength: 2 })
+      .select('+password +tokenVersion');
     if (
       !user ||
       !(await bcrypt.compare(password, user.password)) ||

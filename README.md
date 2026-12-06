@@ -53,17 +53,18 @@ Uploaded claim PDFs are stored in `backend/uploads/claims` with generated filena
 
 ### Admin access
 
-1. Register the administrator's account through the normal user registration page.
-2. From the `backend` directory, promote that existing account using its email address:
+1. Set `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD` in `backend/.env`, then run the idempotent provisioning command from the `backend` directory:
 
    ```bash
-   npm run admin:promote -- admin@example.com
+   npm run admin:provision
    ```
 
-   The command uses the configured backend MongoDB connection and changes only that account's role. It does not create credentials or expose an admin password in the frontend.
-3. Sign in at [http://localhost:3000/admin/login](http://localhost:3000/admin/login). Admin pages and APIs verify the current account role and active status from MongoDB. Admin logout revokes that account's existing JWT sessions.
+   The command stores a bcrypt hash, does not overwrite an existing account, and does not print the password. The initial account is marked to require a password change after its first login. Keep these provisioning variables private and remove `INITIAL_ADMIN_PASSWORD` from the environment after provisioning.
+2. Sign in at [http://localhost:3000/admin/login](http://localhost:3000/admin/login). Admin pages and APIs verify the current account role and active status from MongoDB. The initial Super Admin must change the provisioned password before using the dashboard; other admin APIs remain blocked until that change succeeds. Admin logout revokes that account's existing JWT sessions.
 
 User Management includes active/inactive and role filters, name/email search, user details, and claim counts. For data retention, accounts that own claims cannot be deleted; deactivate them instead. Admin accounts are listed but cannot be modified or deleted from this section.
+
+Admin Management is available only to the Super Admin. It supports creating, viewing, editing, activating/deactivating, and resetting Admin accounts. Password resets force the affected Admin to choose a new password at the next login. “Remove Admin Access” demotes the account to a regular User and preserves its records. The API prevents removing or deactivating the last active Super Admin.
 
 Claim Management provides a paginated, searchable view of database claims, detailed denial and insurer information, and a private PDF preview. Administrators can update a claim's existing status and appeal date. When marking a claim as recovered, an administrator can also record its documented recovery amount and date; reports never infer missing values. Claim creation and subsequent user/admin changes are recorded in the claim activity history. Claims created before activity tracking was added have no invented historical events.
 
@@ -88,6 +89,9 @@ Admin Settings lets an administrator update their profile after confirming their
 | `JWT_SECRET` | Yes | JWT signing secret, at least 32 characters. |
 | `FRONTEND_ORIGIN` | No | Browser origin allowed by CORS; defaults to `http://localhost:3000`. |
 | `AI_ANALYSIS_INGESTION_SECRET` | Required for internal analysis ingestion | Shared secret for the trusted internal analysis processor, at least 32 characters. Not an admin/user login token. |
+| `INITIAL_ADMIN_NAME` | Required for `admin:provision` | Name for the initial Super Admin account. |
+| `INITIAL_ADMIN_EMAIL` | Required for `admin:provision` | Email for the initial Super Admin account. |
+| `INITIAL_ADMIN_PASSWORD` | Required for `admin:provision` | Initial password; stored only as a bcrypt hash. Remove it from the environment after provisioning. |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -108,9 +112,16 @@ All responses use `{ "success": boolean, "data"?: ..., "error"?: string }`. Prot
 | `GET` | `/api/auth/me` | Get the authenticated profile. |
 | `POST` | `/api/admin/auth/login` | Admin-only sign in. JSON: `email`, `password`. |
 | `POST` | `/api/admin/auth/logout` | Revoke the authenticated administrator's current JWT sessions. |
+| `GET` | `/api/admin/admins` | Super Admin-only list of administrator accounts, including account status and last login. |
+| `POST` | `/api/admin/admins` | Super Admin-only Admin creation. JSON: `name`, `email`, `password`, `confirmPassword`; role is assigned by the API. |
+| `GET` | `/api/admin/admins/:id` | Super Admin-only administrator details. |
+| `PATCH` | `/api/admin/admins/:id` | Super Admin-only name/email update. JSON: `name`, `email`. |
+| `PATCH` | `/api/admin/admins/:id/status` | Super Admin-only status update. JSON: `isActive`. |
+| `PATCH` | `/api/admin/admins/:id/password` | Super Admin-only password reset. JSON: `password`, `confirmPassword`; forces a password change at next login. |
+| `DELETE` | `/api/admin/admins/:id/access` | Super Admin-only removal of Admin access by demoting the account to User; preserves records. |
 | `GET` | `/api/admin/settings` | Admin-only profile and safe, read-only system status. |
 | `PATCH` | `/api/admin/settings/profile` | Update the administrator name/email after confirming `currentPassword`. JSON: `name`, `email`, `currentPassword`. |
-| `PATCH` | `/api/admin/settings/password` | Change the admin password and revoke existing sessions. JSON: `currentPassword`, `newPassword`; response includes a replacement JWT for the current session. |
+| `PATCH` | `/api/admin/settings/password` | Change the admin password (including the required initial password change) and revoke existing sessions. JSON: `currentPassword`, `newPassword`; response includes a replacement JWT for the current session. |
 | `GET` | `/api/admin/dashboard/overview` | Admin-only summary counts, six-month claim totals, recent users/claims, stored appeal-letter count, and pending appeal reviews. Recovery amount is unavailable until an amount has been recorded. |
 | `GET` | `/api/admin/reports/overview` | Admin-only claim, monthly recovery, provider, appeal-review, and user claim/appeal activity reports. Payer appeal outcomes are reported as unavailable. |
 | `GET` | `/api/admin/reports/export/:report` | Admin-only CSV export. Supported report names: `claims`, `outcomes`, `monthly-recovery`, `appeals`, `providers`, and `user-activity`. |

@@ -28,15 +28,20 @@ export default function AdminRouteGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const isLoginPage = pathname === '/admin/login';
+  const isPasswordChangeRequired = user?.role === 'admin' && user.mustChangePassword === true;
+  const isAdminSettingsPage = pathname === '/admin/settings';
+  const isAdminManagementPage = pathname.startsWith('/admin/admins');
 
   useEffect(() => {
     if (isLoginPage || loading) return;
     if (!user) router.replace('/admin/login');
     else if (user.role !== 'admin') router.replace('/dashboard');
-  }, [isLoginPage, loading, user, router]);
+    else if (user.mustChangePassword && !isAdminSettingsPage) router.replace('/admin/settings');
+    else if (isAdminManagementPage && !user.isSuperAdmin) router.replace('/admin/dashboard');
+  }, [isLoginPage, isAdminSettingsPage, isAdminManagementPage, loading, user, router]);
 
-  if (isLoginPage) return children;
-  if (loading || !user || user.role !== 'admin') {
+  if (isLoginPage || (isPasswordChangeRequired && isAdminSettingsPage)) return children;
+  if (loading || !user || user.role !== 'admin' || isPasswordChangeRequired) {
     return (
       <div className="auth-loading" role="status" aria-label="Verifying administrator access">
         <div className="loading-mark"><ShieldCheck size={24} /></div>
@@ -48,6 +53,7 @@ export default function AdminRouteGuard({ children }: { children: ReactNode }) {
   const navigation = [
     { label: 'Dashboard', icon: LayoutDashboard, href: '/admin/dashboard' },
     { label: 'Users', icon: UsersRound, href: '/admin/users' },
+    ...(user.isSuperAdmin ? [{ label: 'Admin Management', icon: ShieldCheck, href: '/admin/admins' }] : []),
     { label: 'Claims', icon: FileText, href: '/admin/claims' },
     { label: 'Appeals', icon: FileCheck2, href: '/admin/appeals' },
     { label: 'AI analysis', icon: Activity, href: '/admin/ai-analysis' },
@@ -101,7 +107,7 @@ export default function AdminRouteGuard({ children }: { children: ReactNode }) {
       <div className="admin-main">
         <header className="admin-topbar">
           <button className="admin-mobile-menu" type="button" aria-label="Open admin navigation" onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>
-          <div className="admin-breadcrumb"><span>Administration</span><i>/</i><strong>{pathname.startsWith('/admin/claims') ? 'Claims' : pathname.startsWith('/admin/appeals') ? 'Appeals' : pathname.startsWith('/admin/ai-analysis') ? 'AI analysis' : pathname.startsWith('/admin/reports') ? 'Reports' : pathname.startsWith('/admin/activity') ? 'Notifications & activity' : pathname.startsWith('/admin/settings') ? 'Settings' : pathname.startsWith('/admin/users') ? 'Users' : 'Dashboard'}</strong></div>
+          <div className="admin-breadcrumb"><span>Administration</span><i>/</i><strong>{pathname.startsWith('/admin/admins') ? 'Admin Management' : pathname.startsWith('/admin/claims') ? 'Claims' : pathname.startsWith('/admin/appeals') ? 'Appeals' : pathname.startsWith('/admin/ai-analysis') ? 'AI analysis' : pathname.startsWith('/admin/reports') ? 'Reports' : pathname.startsWith('/admin/activity') ? 'Notifications & activity' : pathname.startsWith('/admin/settings') ? 'Settings' : pathname.startsWith('/admin/users') ? 'Users' : 'Dashboard'}</strong></div>
           <div className="admin-topbar-right"><Link className="admin-notification-shortcut" href="/admin/activity" aria-label="View notifications and activity"><Bell size={17} /><span>Notifications</span></Link><span className="admin-access-chip"><CheckCircle2 size={14} /> Admin access</span><span className="admin-top-avatar">{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span></div>
         </header>
         <main className="admin-content">{children}</main>

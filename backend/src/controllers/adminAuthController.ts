@@ -6,12 +6,20 @@ import { signAuthToken } from '../utils/jwt';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BCRYPT_MAX_BYTES = 72;
 
-function publicAdmin(user: { _id: unknown; name: string; email: string }) {
+function publicAdmin(user: {
+  _id: unknown;
+  name: string;
+  email: string;
+  isSuperAdmin: boolean;
+  mustChangePassword: boolean;
+}) {
   return {
     id: String(user._id),
     name: user.name,
     email: user.email,
     role: 'admin' as const,
+    isSuperAdmin: user.isSuperAdmin === true,
+    mustChangePassword: user.mustChangePassword === true,
   };
 }
 
@@ -32,8 +40,18 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
 
   try {
     const user = await User.findOne({ email, role: 'admin', isActive: { $ne: false } })
+      .collation({ locale: 'en', strength: 2 })
       .select('+password +tokenVersion');
     if (!user || !(await bcrypt.compare(password, user.password))) {
+      res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
+      return;
+    }
+
+    const loginUpdate = await User.updateOne(
+      { _id: user._id, role: 'admin', isActive: { $ne: false } },
+      { $set: { lastLoginAt: new Date() } },
+    );
+    if (loginUpdate.matchedCount !== 1) {
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
@@ -50,7 +68,7 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error) {
-    console.error('Admin login failed:', error);
+    console.error('Admin login failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to sign in.' });
   }
 }
@@ -68,7 +86,7 @@ export async function adminLogout(req: Request, res: Response): Promise<void> {
     }
     res.json({ success: true, data: { message: 'Admin session revoked.' } });
   } catch (error) {
-    console.error('Admin logout failed:', error);
+    console.error('Admin logout failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to revoke the admin session.' });
   }
 }

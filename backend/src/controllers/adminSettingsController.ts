@@ -13,19 +13,30 @@ function requestBody(req: Request): Record<string, unknown> {
     : {};
 }
 
-function publicAdmin(user: { _id: unknown; name: string; email: string; createdAt: Date }) {
+function publicAdmin(user: {
+  _id: unknown;
+  name: string;
+  email: string;
+  createdAt: Date;
+  isSuperAdmin: boolean;
+  mustChangePassword: boolean;
+}) {
   return {
     id: String(user._id),
     name: user.name,
     email: user.email,
     role: 'admin' as const,
     createdAt: user.createdAt,
+    isSuperAdmin: user.isSuperAdmin === true,
+    mustChangePassword: user.mustChangePassword === true,
   };
 }
 
 export async function getAdminSettings(_req: Request, res: Response): Promise<void> {
   try {
-    const user = await User.findById(_req.auth!.userId).select('name email createdAt').lean();
+    const user = await User.findById(_req.auth!.userId)
+      .select('name email createdAt isSuperAdmin mustChangePassword')
+      .lean();
     if (!user) {
       res.status(404).json({ success: false, error: 'Administrator account not found.' });
       return;
@@ -82,7 +93,8 @@ export async function updateAdminProfile(req: Request, res: Response): Promise<v
       res.status(401).json({ success: false, error: 'Current password is incorrect.' });
       return;
     }
-    const existing = await User.exists({ email, _id: { $ne: user._id } });
+    const existing = await User.exists({ email, _id: { $ne: user._id } })
+      .collation({ locale: 'en', strength: 2 });
     if (existing) {
       res.status(409).json({ success: false, error: 'An account with this email already exists.' });
       return;
@@ -139,6 +151,7 @@ export async function changeAdminPassword(req: Request, res: Response): Promise<
 
     user.password = await bcrypt.hash(newPassword, 12);
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    user.mustChangePassword = false;
     await user.save();
     res.json({
       success: true,
