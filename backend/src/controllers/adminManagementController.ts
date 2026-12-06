@@ -1,11 +1,14 @@
 import type { Request, Response } from 'express';
+import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import User, { type IUser } from '../models/User';
+import AdminInvitation from '../models/AdminInvitation';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_MIN_LENGTH = 8;
 const BCRYPT_MAX_BYTES = 72;
+const ADMIN_INVITATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 type AdminAccount = Pick<
   IUser,
@@ -72,8 +75,6 @@ export async function createAdminAccount(req: Request, res: Response): Promise<v
   const body = requestBody(req);
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const password = typeof body.password === 'string' ? body.password : '';
-  const confirmPassword = typeof body.confirmPassword === 'string' ? body.confirmPassword : '';
 
   if (name.length < 2 || name.length > 100) {
     res.status(400).json({ success: false, error: 'Name must be between 2 and 100 characters.' });
@@ -83,41 +84,104 @@ export async function createAdminAccount(req: Request, res: Response): Promise<v
     res.status(400).json({ success: false, error: 'Enter a valid email address.' });
     return;
   }
-  if (
-    password.length < PASSWORD_MIN_LENGTH ||
-    Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_BYTES
-  ) {
+  if (body.role !== undefined) {
+    res.status(400).json({ success: false, error: 'Role is assigned by the server.' });
+    return;
+  }
+  if (body.password !== undefined || body.confirmPassword !== undefined) {
     res.status(400).json({
       success: false,
-      error: 'Password must be at least 8 characters and no more than 72 bytes.',
+      error: 'New administrator accounts must be activated using an invitation link.',
     });
     return;
   }
-  if (password !== confirmPassword) {
-    res.status(400).json({ success: false, error: 'Password and confirmation do not match.' });
+  if (body.confirmPromotion !== undefined && typeof body.confirmPromotion !== 'boolean') {
+    res.status(400).json({ success: false, error: 'confirmPromotion must be a boolean.' });
     return;
   }
 
   try {
-    const existing = await User.exists({ email }).collation({ locale: 'en', strength: 2 });
+    const existing = await User.findOne({ email })
+      .collation({ locale: 'en', strength: 2 })
+      .select('_id name role isActive')
+      .lean();
     if (existing) {
-      res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+      if (existing.role === 'admin') {
+        res.status(409).json({
+          success: false,
+          code: 'ACCOUNT_ALREADY_ADMIN',
+          error: 'This account already has Admin access.',
+        });
+        return;
+      }
+      if (existing.role !== 'user') {
+        res.status(409).json({ success: false, error: 'This account cannot be promoted.' });
+        return;
+      }
+      if (body.confirmPromotion !== true) {
+        res.status(409).json({
+          success: false,
+          code: 'PROMOTION_CONFIRMATION_REQUIRED',
+          existingName: existing.name,
+          error: 'An existing User account matches this email. Confirm promotion to Admin.',
+        });
+        return;
+      }
+
+      const promoted = await User.findOneAndUpdate(
+        { _id: existing._id, role: 'user' },
+        {
+          $set: { name, role: 'admin', isSuperAdmin: false },
+          $inc: { tokenVersion: 1 },
+        },
+        { new: true, runValidators: true },
+      )
+        .select('name email role isSuperAdmin isActive createdAt lastLoginAt')
+        .lean();
+      if (!promoted) {
+        res.status(409).json({ success: false, error: 'The account changed. Refresh and try again.' });
+        return;
+      }
+      res.json({ success: true, data: { kind: 'promoted', account: publicAdmin(promoted) } });
       return;
     }
 
-    const admin = await User.create({
+    if (body.confirmPromotion === true) {
+      res.status(409).json({
+        success: false,
+        error: 'The account changed. Submit the invitation request again.',
+      });
+      return;
+    }
+
+    await AdminInvitation.createIndexes();
+    const now = new Date();
+    await AdminInvitation.updateMany(
+      { email, status: { $in: ['pending', 'accepting'] } },
+      { $set: { status: 'revoked', revokedAt: now } },
+    );
+    const invitationToken = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(invitationToken).digest('hex');
+    const expiresAt = new Date(now.getTime() + ADMIN_INVITATION_TTL_MS);
+    await AdminInvitation.create({
       name,
       email,
-      password: await bcrypt.hash(password, 12),
-      role: 'admin',
-      isSuperAdmin: false,
-      isActive: true,
-      mustChangePassword: false,
+      tokenHash,
+      status: 'pending',
+      createdBy: req.auth!.userId,
+      expiresAt,
     });
-    res.status(201).json({ success: true, data: publicAdmin(admin) });
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(201).json({
+      success: true,
+      data: { kind: 'invited', name, email, invitationToken, expiresAt },
+    });
   } catch (error) {
     if (isDuplicateKeyError(error)) {
-      res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+      res.status(409).json({
+        success: false,
+        error: 'An account or invitation already exists. Refresh and try again.',
+      });
       return;
     }
     console.error('Creating admin account failed:', error instanceof Error ? error.name : 'Unknown error');

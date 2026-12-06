@@ -20,6 +20,7 @@ import aiAnalysisIngestionRoutes from './src/routes/aiAnalysisIngestionRoutes';
 import appealRoutes from './src/routes/appealRoutes';
 import claimRoutes from './src/routes/claimRoutes';
 import { getJwtSecret } from './src/utils/jwt';
+import { provisionInitialSuperAdmin } from './src/services/initialAdminProvisioning';
 
 dotenv.config();
 
@@ -85,6 +86,7 @@ app.use((_req, res) => {
 async function startServer() {
   getJwtSecret();
   await connectDatabase();
+  await provisionInitialSuperAdmin();
 
   app.listen(port, '0.0.0.0', () => {
     console.log(`Server running on port ${port}`);

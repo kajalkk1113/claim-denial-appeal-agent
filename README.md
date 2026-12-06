@@ -53,13 +53,15 @@ Uploaded claim PDFs are stored in `backend/uploads/claims` with generated filena
 
 ### Admin access
 
-1. Set `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD` in `backend/.env`, then run the idempotent provisioning command from the `backend` directory:
+1. Set `ADMIN` and `ADMIN_PASSWORD` in the backend environment (including Render), then start the backend. On first startup, after connecting to MongoDB, the backend finds the account by `ADMIN` using a case-insensitive email match and promotes it to Admin and Super Admin without changing its password. If no matching account exists, it creates one with a bcrypt hash of `ADMIN_PASSWORD`, an active status, and a required first-login password change. A persistent marker prevents future restarts from re-promoting or recreating the account. Existing account active status is preserved.
+
+   The same one-time operation can be explicitly run from the `backend` directory:
 
    ```bash
    npm run admin:provision
    ```
 
-   The command stores a bcrypt hash, does not overwrite an existing account, and does not print the password. An initial password may be shorter than the normal policy, but the account is marked to require a password change after its first login. Login accepts a non-empty password up to 72 UTF-8 bytes; newly created, reset, and changed passwords must be at least 8 characters and no more than 72 UTF-8 bytes. Keep these provisioning variables private and remove `INITIAL_ADMIN_PASSWORD` from the environment after provisioning.
+   The provisioner never logs either value, never resets an existing password, and does not create duplicates. Remove `ADMIN_PASSWORD` from the environment after the marker is recorded. Login accepts a non-empty password up to 72 UTF-8 bytes; newly created, reset, and changed passwords must be at least 8 characters and no more than 72 UTF-8 bytes.
 2. Sign in at [http://localhost:3000/admin/login](http://localhost:3000/admin/login). Admin pages and APIs verify the current account role and active status from MongoDB. The initial Super Admin must change the provisioned password before using the dashboard; other admin APIs remain blocked until that change succeeds. Admin logout revokes that account's existing JWT sessions.
 
 For production authentication diagnostics or account recovery, run these commands from the backend service shell so they use that service's `MONGO_URI`:
@@ -74,7 +76,7 @@ The diagnostic prompts for the login email and, only for an active Admin, the cu
 
 User Management includes active/inactive and role filters, name/email search, user details, and claim counts. For data retention, accounts that own claims cannot be deleted; deactivate them instead. Admin accounts are listed but cannot be modified or deleted from this section.
 
-Admin Management is available only to the Super Admin. It supports creating, viewing, editing, activating/deactivating, and resetting Admin accounts. Password resets force the affected Admin to choose a new password at the next login. “Remove Admin Access” demotes the account to a regular User and preserves its records. The API prevents removing or deactivating the last active Super Admin.
+Admin Management is available only to the Super Admin. It supports viewing, editing, activating/deactivating, and resetting Admin accounts. Adding an existing User requires explicit confirmation before promotion; the User's password and active status are preserved. An unregistered address receives a one-time invitation link that expires after 24 hours; the Super Admin must copy and share the link, and the invitee sets their own password through it. The raw invitation token is returned only when the invitation is created, while MongoDB stores only its hash. Password resets force the affected Admin to choose a new password at the next login. “Remove Admin Access” demotes the account to a regular User and preserves its records. The API prevents removing or deactivating the last active Super Admin.
 
 Claim Management provides a paginated, searchable view of database claims, detailed denial and insurer information, and a private PDF preview. Administrators can update a claim's existing status and appeal date. When marking a claim as recovered, an administrator can also record its documented recovery amount and date; reports never infer missing values. Claim creation and subsequent user/admin changes are recorded in the claim activity history. Claims created before activity tracking was added have no invented historical events.
 
@@ -99,9 +101,8 @@ Admin Settings lets an administrator update their profile after confirming their
 | `JWT_SECRET` | Yes | JWT signing secret, at least 32 characters. |
 | `FRONTEND_ORIGIN` | No | Browser origin allowed by CORS; defaults to `http://localhost:3000`. |
 | `AI_ANALYSIS_INGESTION_SECRET` | Required for internal analysis ingestion | Shared secret for the trusted internal analysis processor, at least 32 characters. Not an admin/user login token. |
-| `INITIAL_ADMIN_NAME` | Required for `admin:provision` | Name for the initial Super Admin account. |
-| `INITIAL_ADMIN_EMAIL` | Required for `admin:provision` | Email for the initial Super Admin account. |
-| `INITIAL_ADMIN_PASSWORD` | Required for `admin:provision` | Initial password; stored only as a bcrypt hash. Remove it from the environment after provisioning. |
+| `ADMIN` | Required for initial Super Admin provisioning | Email of the existing account to promote, or the email for the new initial account. |
+| `ADMIN_PASSWORD` | Required for initial Super Admin provisioning | Initial password for a newly created account only; never resets an existing account's password. Remove it after provisioning. |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -121,9 +122,10 @@ All responses use `{ "success": boolean, "data"?: ..., "error"?: string }`. Prot
 | `POST` | `/api/auth/login` | Sign in. JSON: `email`, `password`. |
 | `GET` | `/api/auth/me` | Get the authenticated profile. |
 | `POST` | `/api/admin/auth/login` | Admin-only sign in. JSON: `email`, `password`. |
+| `POST` | `/api/admin/auth/accept-invite` | Public one-time invitation acceptance. JSON: `token`, `password`, `confirmPassword`; creates an Admin account with a bcrypt-hashed password. |
 | `POST` | `/api/admin/auth/logout` | Revoke the authenticated administrator's current JWT sessions. |
 | `GET` | `/api/admin/admins` | Super Admin-only list of administrator accounts, including account status and last login. |
-| `POST` | `/api/admin/admins` | Super Admin-only Admin creation. JSON: `name`, `email`, `password`, `confirmPassword`; role is assigned by the API. |
+| `POST` | `/api/admin/admins` | Super Admin-only Admin invitation or existing-User promotion. JSON: `name`, `email`, optional `confirmPromotion: true`; role is assigned by the API. New-account responses include a one-time invitation token. |
 | `GET` | `/api/admin/admins/:id` | Super Admin-only administrator details. |
 | `PATCH` | `/api/admin/admins/:id` | Super Admin-only name/email update. JSON: `name`, `email`. |
 | `PATCH` | `/api/admin/admins/:id/status` | Super Admin-only status update. JSON: `isActive`. |

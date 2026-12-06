@@ -1058,7 +1058,11 @@ button { color: inherit; }
 .admin-management-form input { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #e1e7ec; border-radius: 7px; outline: 0; color: #42566b; background: #fff; font: inherit; font-size: 9px; }
 .admin-management-form input:focus { border-color: #80bdb8; box-shadow: 0 0 0 3px rgb(34 151 144 / 10%); }
 .admin-management-form input:read-only { color: #738295; background: #f7f9fa; }
+.admin-management-form-note { margin: 0; color: #82909e; font-size: 9px; line-height: 1.6; }
 .admin-management-form-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; padding-top: 12px; border-top: 1px solid #eff2f4; }
+.admin-management-form-footer > a { text-decoration: none; }
+.admin-invitation-dialog { width: min(100%, 520px); }
+.admin-invitation-dialog .admin-management-form input { font-size: 8px; }
 .admin-management-modal { width: min(100%, 440px); overflow: hidden; border: 1px solid #e3e9ee; border-radius: 13px; background: #fff; box-shadow: 0 22px 65px rgb(15 33 49 / 20%); }
 .admin-management-modal > header { display: flex; align-items: center; justify-content: space-between; padding: 15px 17px; border-bottom: 1px solid #edf1f4; }
 .admin-management-modal > header > div { display: flex; align-items: center; gap: 9px; }

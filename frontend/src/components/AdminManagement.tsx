@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import axios from 'axios';
 import {
+  Copy,
+  ExternalLink,
   Eye,
   KeyRound,
   LoaderCircle,
@@ -18,6 +21,9 @@ import { useToast } from '@/lib/toast';
 
 type AdminDialog =
   | { type: 'create' }
+  | { type: 'promote'; name: string; email: string; existingName: string }
+  | { type: 'invitation'; name: string; email: string; inviteUrl: string; expiresAt: string }
+  | { type: 'status'; admin: AdminAccount; nextIsActive: boolean }
   | { type: 'view'; admin: AdminAccount }
   | { type: 'edit'; admin: AdminAccount }
   | { type: 'reset'; admin: AdminAccount }
@@ -29,6 +35,10 @@ interface AdminFormValues {
   password: string;
   confirmPassword: string;
 }
+
+type CreateAdminResponse =
+  | { kind: 'promoted'; account: AdminAccount }
+  | { kind: 'invited'; name: string; email: string; invitationToken: string; expiresAt: string };
 
 function formatDate(value: string | null): string {
   if (!value) return 'Never';
@@ -83,7 +93,7 @@ export default function AdminManagement() {
 
   async function saveAccount(values: AdminFormValues) {
     if (!dialog || (dialog.type !== 'create' && dialog.type !== 'edit' && dialog.type !== 'reset')) return;
-    if ((dialog.type === 'create' || dialog.type === 'reset') && values.password !== values.confirmPassword) {
+    if (dialog.type === 'reset' && values.password !== values.confirmPassword) {
       showToast('Password and confirmation do not match.', 'error');
       return;
     }
@@ -91,9 +101,26 @@ export default function AdminManagement() {
     setSaving(true);
     try {
       if (dialog.type === 'create') {
-        const { data } = await api.post<{ data: AdminAccount }>('/admin/admins', values);
-        setAdmins((current) => [data.data, ...current]);
-        showToast('Admin account created.');
+        const { data } = await api.post<{ data: CreateAdminResponse }>('/admin/admins', {
+          name: values.name,
+          email: values.email,
+        });
+        if (data.data.kind === 'promoted') {
+          const account = data.data.account;
+          setAdmins((current) => [account, ...current]);
+          setDialog(null);
+          showToast('Existing account promoted to Admin. Its password and active status were preserved.');
+        } else {
+          const inviteUrl = `${window.location.origin}/accept-admin-invite#${encodeURIComponent(data.data.invitationToken)}`;
+          setDialog({
+            type: 'invitation',
+            name: data.data.name,
+            email: data.data.email,
+            inviteUrl,
+            expiresAt: data.data.expiresAt,
+          });
+          showToast('Admin invitation created. Copy the invitation link before closing this dialog.');
+        }
       } else if (dialog.type === 'edit') {
         const { data } = await api.patch<{ data: AdminAccount }>(`/admin/admins/${dialog.admin.id}`, {
           name: values.name,
@@ -109,26 +136,72 @@ export default function AdminManagement() {
         setAdmins((current) => current.map((admin) => admin.id === data.data.id ? data.data : admin));
         showToast('Admin password reset. They must change it at their next login.');
       }
-      setDialog(null);
+      if (dialog.type !== 'create') setDialog(null);
     } catch (cause) {
+      if (
+        dialog.type === 'create' &&
+        axios.isAxiosError<{ code?: string; existingName?: string }>(cause) &&
+        cause.response?.data.code === 'PROMOTION_CONFIRMATION_REQUIRED'
+      ) {
+        setDialog({
+          type: 'promote',
+          name: values.name,
+          email: values.email,
+          existingName: cause.response.data.existingName ?? values.name,
+        });
+        return;
+      }
       showToast(getApiError(cause, 'Unable to save administrator account.'), 'error');
     } finally {
       setSaving(false);
     }
   }
 
-  async function toggleStatus(admin: AdminAccount) {
+  async function confirmPromotion() {
+    if (dialog?.type !== 'promote') return;
+    setSaving(true);
+    try {
+      const { data } = await api.post<{ data: CreateAdminResponse }>('/admin/admins', {
+        name: dialog.name,
+        email: dialog.email,
+        confirmPromotion: true,
+      });
+      if (data.data.kind !== 'promoted') {
+        throw new Error('The account changed. Retry the admin invitation.');
+      }
+      const account = data.data.account;
+      setAdmins((current) => [account, ...current.filter((item) => item.id !== account.id)]);
+      setDialog(null);
+      showToast('Existing account promoted to Admin. Its password and active status were preserved.');
+    } catch (cause) {
+      showToast(getApiError(cause, 'Unable to promote this account.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleStatus(admin: AdminAccount, isActive: boolean) {
     setUpdatingId(admin.id);
     try {
       const { data } = await api.patch<{ data: AdminAccount }>(`/admin/admins/${admin.id}/status`, {
-        isActive: !admin.isActive,
+        isActive,
       });
       setAdmins((current) => current.map((item) => item.id === admin.id ? data.data : item));
       showToast(data.data.isActive ? 'Admin account activated.' : 'Admin account deactivated.');
+      setDialog(null);
     } catch (cause) {
       showToast(getApiError(cause, 'Unable to update admin status.'), 'error');
     } finally {
       setUpdatingId('');
+    }
+  }
+
+  async function copyInvitationLink(inviteUrl: string) {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Invitation link copied.');
+    } catch {
+      showToast('Could not access the clipboard. Select and copy the invitation link manually.', 'error');
     }
   }
 
@@ -206,7 +279,7 @@ export default function AdminManagement() {
                             aria-label={`${admin.isActive ? 'Deactivate' : 'Activate'} ${admin.name}`}
                             title={protectsLastSuperAdmin ? 'The last active Super Admin cannot be deactivated' : isSelf && admin.isActive ? 'You cannot deactivate your own account' : admin.isActive ? 'Deactivate Admin' : 'Activate Admin'}
                             disabled={updatingId === admin.id || (isSelf && admin.isActive) || protectsLastSuperAdmin}
-                            onClick={() => void toggleStatus(admin)}
+                            onClick={() => setDialog({ type: 'status', admin, nextIsActive: !admin.isActive })}
                           >
                             {updatingId === admin.id ? <LoaderCircle size={15} className="spin" /> : <ShieldCheck size={15} />}
                           </button>
@@ -243,6 +316,34 @@ export default function AdminManagement() {
           onSubmit={(values) => void saveAccount(values)}
         />
       )}
+      {dialog?.type === 'promote' && (
+        <PromoteExistingAdminDialog
+          name={dialog.existingName}
+          email={dialog.email}
+          saving={saving}
+          onCancel={() => { if (!saving) setDialog(null); }}
+          onConfirm={() => void confirmPromotion()}
+        />
+      )}
+      {dialog?.type === 'invitation' && (
+        <AdminInvitationDialog
+          name={dialog.name}
+          email={dialog.email}
+          inviteUrl={dialog.inviteUrl}
+          expiresAt={dialog.expiresAt}
+          onCopy={() => void copyInvitationLink(dialog.inviteUrl)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.type === 'status' && (
+        <AdminStatusDialog
+          admin={dialog.admin}
+          nextIsActive={dialog.nextIsActive}
+          saving={updatingId === dialog.admin.id}
+          onCancel={() => { if (updatingId !== dialog.admin.id) setDialog(null); }}
+          onConfirm={() => void toggleStatus(dialog.admin, dialog.nextIsActive)}
+        />
+      )}
       {dialog?.type === 'remove' && (
         <RemoveAdminDialog
           admin={dialog.admin}
@@ -257,6 +358,105 @@ export default function AdminManagement() {
 
 function AdminTableSkeleton() {
   return <div className="admin-users-skeleton admin-management-skeleton" role="status" aria-label="Loading administrator accounts">{Array.from({ length: 4 }, (_, index) => <div key={index}><span /><span /><span /><span /></div>)}</div>;
+}
+
+function PromoteExistingAdminDialog({
+  name,
+  email,
+  saving,
+  onCancel,
+  onConfirm,
+}: {
+  name: string;
+  email: string;
+  saving: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="admin-modal-backdrop" role="presentation">
+      <section className="admin-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="promote-admin-title">
+        <span className="admin-modal-icon"><ShieldCheck size={18} /></span>
+        <h2 id="promote-admin-title">Promote existing User?</h2>
+        <p><strong>{name}</strong> ({email}) already has an account. Promoting it preserves its password and active status.</p>
+        <div>
+          <button type="button" className="admin-cancel-button" disabled={saving} onClick={onCancel}>Cancel</button>
+          <button type="button" className="admin-management-submit" disabled={saving} onClick={onConfirm}>
+            {saving ? <><LoaderCircle size={14} className="spin" /> Promoting…</> : 'Promote to Admin'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function AdminInvitationDialog({
+  name,
+  email,
+  inviteUrl,
+  expiresAt,
+  onCopy,
+  onClose,
+}: {
+  name: string;
+  email: string;
+  inviteUrl: string;
+  expiresAt: string;
+  onCopy: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="admin-modal-backdrop" role="presentation">
+      <section className="admin-management-modal admin-invitation-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-invitation-title">
+        <header>
+          <div><span className="admin-modal-icon"><ShieldCheck size={18} /></span><span><strong id="admin-invitation-title">Admin invitation created</strong><small>Share this one-time link with {name}</small></span></div>
+          <button type="button" aria-label="Close invitation" onClick={onClose}><X size={18} /></button>
+        </header>
+        <div className="admin-management-form">
+          <p className="admin-management-form-note">The invitation is for {email} and expires {formatDate(expiresAt)}. This link is shown only once; closing this dialog clears it from the page.</p>
+          <label>
+            <span>One-time invitation link</span>
+            <input aria-label="One-time invitation link" value={inviteUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
+          </label>
+          <div className="admin-management-form-footer">
+            <a className="admin-cancel-button" href={inviteUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Open link</a>
+            <button type="button" className="admin-management-submit" onClick={onCopy}><Copy size={14} /> Copy link</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function AdminStatusDialog({
+  admin,
+  nextIsActive,
+  saving,
+  onCancel,
+  onConfirm,
+}: {
+  admin: AdminAccount;
+  nextIsActive: boolean;
+  saving: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const action = nextIsActive ? 'Activate' : 'Deactivate';
+  return (
+    <div className="admin-modal-backdrop" role="presentation">
+      <section className="admin-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="admin-status-title">
+        <span className="admin-modal-icon"><ShieldCheck size={18} /></span>
+        <h2 id="admin-status-title">{action} Admin account?</h2>
+        <p><strong>{admin.name}</strong> will {nextIsActive ? 'be able to sign in' : 'no longer be able to sign in'} as an Admin.</p>
+        <div>
+          <button type="button" className="admin-cancel-button" disabled={saving} onClick={onCancel}>Cancel</button>
+          <button type="button" className={nextIsActive ? 'admin-management-submit' : 'admin-confirm-delete'} disabled={saving} onClick={onConfirm}>
+            {saving ? <><LoaderCircle size={14} className="spin" /> Saving…</> : `${action} Admin`}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function AdminAccountFormDialog({
@@ -280,11 +480,11 @@ function AdminAccountFormDialog({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if ((mode === 'create' || mode === 'reset') && password !== confirmPassword) {
+    if (mode === 'reset' && password !== confirmPassword) {
       showToast('Password and confirmation do not match.', 'error');
       return;
     }
-    if ((mode === 'create' || mode === 'reset') &&
+    if (mode === 'reset' &&
       (password.length < 8 || new TextEncoder().encode(password).length > 72)) {
       showToast('Password must be at least 8 characters and no more than 72 bytes.', 'error');
       return;
@@ -303,9 +503,10 @@ function AdminAccountFormDialog({
             <label><span>Full Name</span><input value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} autoComplete="name" required disabled={saving} /></label>
             <label><span>Email Address</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} autoComplete="email" required disabled={saving} /></label>
             {mode === 'create' && <label><span>Role</span><input value="Admin" readOnly aria-readonly="true" /></label>}
+            {mode === 'create' && <p className="admin-management-form-note">Existing users require confirmation. New users receive a one-time invitation link.</p>}
           </>}
-          {(mode === 'create' || mode === 'reset') && <>
-            <label><span>{mode === 'create' ? 'Password' : 'New Password'}</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={72} autoComplete="new-password" required disabled={saving} /></label>
+          {mode === 'reset' && <>
+            <label><span>New Password</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={72} autoComplete="new-password" required disabled={saving} /></label>
             <label><span>Confirm Password</span><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={8} maxLength={72} autoComplete="new-password" required disabled={saving} /></label>
           </>}
           <div className="admin-management-form-footer">

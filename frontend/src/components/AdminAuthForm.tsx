@@ -23,7 +23,7 @@ export default function AdminAuthForm() {
 
   useEffect(() => {
     if (!loading && user?.role === 'admin') {
-      router.replace(user.mustChangePassword ? '/admin/settings' : '/admin/dashboard');
+      router.replace(user.mustChangePassword ? '/admin/settings' : '/admin');
     }
   }, [loading, user, router]);
 
@@ -46,7 +46,7 @@ export default function AdminAuthForm() {
     try {
       const admin = await loginAdmin(email.trim(), password);
       showToast('Administrator sign-in successful.');
-      router.replace(admin.mustChangePassword ? '/admin/settings' : '/admin/dashboard');
+      router.replace(admin.mustChangePassword ? '/admin/settings' : '/admin');
     } catch (requestError) {
       setError(getApiError(requestError, 'Unable to sign in. Please try again.'));
     } finally {
