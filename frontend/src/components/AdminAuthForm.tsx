@@ -66,14 +66,14 @@ export default function AdminAuthForm() {
         <h1>Admin sign in</h1>
         <p className="admin-login-description">Sign in with an administrator account to continue to the control panel.</p>
 
-        <form className="admin-login-form" onSubmit={submit}>
+        <form className="admin-login-form" onSubmit={submit} autoComplete="off">
           <label htmlFor="admin-email">Email address</label>
           <span className="admin-login-input">
             <Mail size={17} />
             <input
               id="admin-email"
               type="email"
-              autoComplete="username"
+              autoComplete="off"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               maxLength={254}
@@ -86,7 +86,7 @@ export default function AdminAuthForm() {
             <input
               id="admin-password"
               type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
+              autoComplete="off"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               minLength={ADMIN_LOGIN_PASSWORD_MIN_LENGTH}

@@ -85,7 +85,7 @@ export async function listAdminUsers(req: Request, res: Response): Promise<void>
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (error) {
-    console.error('Listing admin users failed:', error);
+    console.error('Listing admin users failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to load users.' });
   }
 }
@@ -106,7 +106,7 @@ export async function getAdminUser(req: Request, res: Response): Promise<void> {
     const claimsCount = await Claim.countDocuments({ createdBy: user._id });
     res.json({ success: true, data: publicUser(user, claimsCount) });
   } catch (error) {
-    console.error('Loading admin user failed:', error);
+    console.error('Loading admin user failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to load user details.' });
   }
 }
@@ -159,7 +159,7 @@ export async function updateAdminUserStatus(req: Request, res: Response): Promis
       auditWriteFailure(res);
       return;
     }
-    console.error('Updating admin user status failed:', error);
+    console.error('Updating admin user status failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to update user status.' });
   }
 }
@@ -213,7 +213,7 @@ export async function deleteAdminUser(req: Request, res: Response): Promise<void
       auditWriteFailure(res);
       return;
     }
-    console.error('Deleting admin user failed:', error);
+    console.error('Deleting admin user failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to delete user.' });
   }
 }

@@ -77,7 +77,7 @@ export async function register(req: Request, res: Response): Promise<void> {
       res.status(409).json({ success: false, error: 'An account with this email already exists.' });
       return;
     }
-    console.error('Registration failed:', error);
+    console.error('Registration failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to create the account.' });
   }
 }
@@ -115,7 +115,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error) {
-    console.error('Login failed:', error);
+    console.error('Login failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to sign in.' });
   }
 }
@@ -129,7 +129,7 @@ export async function currentUser(req: Request, res: Response): Promise<void> {
     }
     res.json({ success: true, data: { user: publicUser(user) } });
   } catch (error) {
-    console.error('Loading current user failed:', error);
+    console.error('Loading current user failed:', error instanceof Error ? error.name : 'Unknown error');
     res.status(500).json({ success: false, error: 'Unable to load account.' });
   }
 }

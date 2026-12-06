@@ -22,12 +22,12 @@ async function promoteAdmin(): Promise<void> {
     throw new Error('No account exists for that email. Register the account before promoting it.');
   }
 
-  console.info(`Administrator role granted to ${user.email}.`);
+  console.info('Administrator role granted.');
 }
 
 promoteAdmin()
   .catch((error: unknown) => {
-    console.error('Admin provisioning failed:', error);
+    console.error('Admin provisioning failed:', error instanceof Error ? error.name : 'Unknown error');
     process.exitCode = 1;
   })
   .finally(async () => {

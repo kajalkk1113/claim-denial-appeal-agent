@@ -55,10 +55,10 @@ app.use('/api/appeals', appealRoutes);
 app.use('/api/internal/ai-analyses', aiAnalysisIngestionRoutes);
 
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
-  console.error(error);
+  console.error('Unhandled API error:', error instanceof Error ? error.name : 'Unknown error');
 
   if (error instanceof SyntaxError) {
-    res.status(400).json({ success: false, error: 'Invalid JSON' });
+    res.status(400).json({ success: false, error: 'Invalid JSON.' });
     return;
   }
 
@@ -69,7 +69,7 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
 
   res.status(500).json({
     success: false,
-    error: error instanceof Error ? error.message : 'Server error'
+    error: 'Internal server error.',
   });
 };
 
@@ -91,4 +91,7 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+startServer().catch((error: unknown) => {
+  console.error('Server startup failed:', error instanceof Error ? error.name : 'Unknown error');
+  process.exitCode = 1;
+});
