@@ -8,6 +8,9 @@ import { getApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/lib/toast';
 
+const ADMIN_LOGIN_PASSWORD_MIN_LENGTH = 1;
+const BCRYPT_MAX_BYTES = 72;
+
 export default function AdminAuthForm() {
   const { user, loading, loginAdmin } = useAuth();
   const { showToast } = useToast();
@@ -31,7 +34,10 @@ export default function AdminAuthForm() {
       setError('Enter a valid email address.');
       return;
     }
-    if (!password || new TextEncoder().encode(password).length > 72) {
+    if (
+      password.length < ADMIN_LOGIN_PASSWORD_MIN_LENGTH ||
+      new TextEncoder().encode(password).length > BCRYPT_MAX_BYTES
+    ) {
       setError('Enter a password of no more than 72 bytes.');
       return;
     }
@@ -70,7 +76,6 @@ export default function AdminAuthForm() {
               autoComplete="username"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="admin@organization.com"
               maxLength={254}
               required
             />
@@ -84,7 +89,8 @@ export default function AdminAuthForm() {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              maxLength={72}
+              minLength={ADMIN_LOGIN_PASSWORD_MIN_LENGTH}
+              maxLength={BCRYPT_MAX_BYTES}
               required
             />
             <button

@@ -59,7 +59,7 @@ Uploaded claim PDFs are stored in `backend/uploads/claims` with generated filena
    npm run admin:provision
    ```
 
-   The command stores a bcrypt hash, does not overwrite an existing account, and does not print the password. The initial account is marked to require a password change after its first login. Keep these provisioning variables private and remove `INITIAL_ADMIN_PASSWORD` from the environment after provisioning.
+   The command stores a bcrypt hash, does not overwrite an existing account, and does not print the password. An initial password may be shorter than the normal policy, but the account is marked to require a password change after its first login. Login accepts a non-empty password up to 72 UTF-8 bytes; newly created, reset, and changed passwords must be at least 8 characters and no more than 72 UTF-8 bytes. Keep these provisioning variables private and remove `INITIAL_ADMIN_PASSWORD` from the environment after provisioning.
 2. Sign in at [http://localhost:3000/admin/login](http://localhost:3000/admin/login). Admin pages and APIs verify the current account role and active status from MongoDB. The initial Super Admin must change the provisioned password before using the dashboard; other admin APIs remain blocked until that change succeeds. Admin logout revokes that account's existing JWT sessions.
 
 User Management includes active/inactive and role filters, name/email search, user details, and claim counts. For data retention, accounts that own claims cannot be deleted; deactivate them instead. Admin accounts are listed but cannot be modified or deleted from this section.

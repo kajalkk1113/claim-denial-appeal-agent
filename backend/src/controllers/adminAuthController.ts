@@ -4,6 +4,7 @@ import User from '../models/User';
 import { signAuthToken } from '../utils/jwt';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADMIN_LOGIN_PASSWORD_MIN_LENGTH = 1;
 const BCRYPT_MAX_BYTES = 72;
 
 function publicAdmin(user: {
@@ -31,7 +32,7 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
   if (
     !EMAIL_PATTERN.test(email) ||
     email.length > 254 ||
-    !password ||
+    password.length < ADMIN_LOGIN_PASSWORD_MIN_LENGTH ||
     Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_BYTES
   ) {
     res.status(400).json({ success: false, error: 'Enter a valid email address and password.' });

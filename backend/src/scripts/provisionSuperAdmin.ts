@@ -7,6 +7,7 @@ import { connectDatabase } from '../config/db';
 dotenv.config();
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const INITIAL_ADMIN_PASSWORD_MIN_LENGTH = 1;
 const BCRYPT_MAX_BYTES = 72;
 
 class ProvisioningError extends Error {
@@ -31,7 +32,10 @@ async function provisionSuperAdmin(): Promise<void> {
   if (!EMAIL_PATTERN.test(email) || email.length > 254) {
     throw new ProvisioningError('INITIAL_ADMIN_EMAIL must be a valid email address.');
   }
-  if (!password || Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_BYTES) {
+  if (
+    password.length < INITIAL_ADMIN_PASSWORD_MIN_LENGTH ||
+    Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_BYTES
+  ) {
     throw new ProvisioningError('INITIAL_ADMIN_PASSWORD must be between 1 and 72 bytes.');
   }
 
