@@ -7,6 +7,17 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ADMIN_LOGIN_PASSWORD_MIN_LENGTH = 1;
 const BCRYPT_MAX_BYTES = 72;
 
+type AdminLoginRejectionReason =
+  | 'account_not_found'
+  | 'role_not_admin'
+  | 'account_inactive'
+  | 'password_mismatch'
+  | 'account_changed_during_login';
+
+function logAdminLoginRejection(reason: AdminLoginRejectionReason): void {
+  console.warn('[admin-auth] Login rejected', { reason });
+}
+
 function publicAdmin(user: {
   _id: unknown;
   name: string;
@@ -40,10 +51,26 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const user = await User.findOne({ email, role: 'admin', isActive: { $ne: false } })
+    const user = await User.findOne({ email })
       .collation({ locale: 'en', strength: 2 })
       .select('+password +tokenVersion');
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (!user) {
+      logAdminLoginRejection('account_not_found');
+      res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
+      return;
+    }
+    if (user.role !== 'admin') {
+      logAdminLoginRejection('role_not_admin');
+      res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
+      return;
+    }
+    if (user.isActive === false) {
+      logAdminLoginRejection('account_inactive');
+      res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
+      return;
+    }
+    if (!(await bcrypt.compare(password, user.password))) {
+      logAdminLoginRejection('password_mismatch');
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
@@ -53,6 +80,7 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
       { $set: { lastLoginAt: new Date() } },
     );
     if (loginUpdate.matchedCount !== 1) {
+      logAdminLoginRejection('account_changed_during_login');
       res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
       return;
     }
